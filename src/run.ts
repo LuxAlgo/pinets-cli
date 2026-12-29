@@ -33,6 +33,48 @@ function fail(message: string, hint?: string): never {
     process.exit(1);
 }
 
+// ── JSON file data source ─────────────────────────────────────
+
+// PineTS only fills `syminfo` when the data source is a provider, so a plain
+// candle array leaves it undefined. Wrap the array in a minimal provider that
+// serves the candles and a default symbol description.
+function jsonFileProvider(candles: any[], ticker: string) {
+    const symbolInfo = {
+        ticker,
+        tickerid: ticker,
+        prefix: '',
+        root: ticker,
+        description: ticker,
+        type: '',
+        main_tickerid: ticker,
+        current_contract: '',
+        isin: '',
+        basecurrency: '',
+        currency: '',
+        timezone: 'Etc/UTC',
+        country: '',
+        mintick: 0.01,
+        pricescale: 100,
+        minmove: 1,
+        pointvalue: 1,
+        mincontract: 0,
+        session: '24x7',
+        volumetype: 'base',
+        expiration_date: 0,
+        employees: 0,
+        industry: '',
+        sector: '',
+        shareholders: 0,
+        shares_outstanding_float: 0,
+        shares_outstanding_total: 0,
+    };
+    return {
+        getMarketData: async () => candles,
+        getSymbolInfo: async () => symbolInfo,
+        configure: () => {},
+    };
+}
+
 // ── Run command ───────────────────────────────────────────────
 
 export async function runCommand(file: string | undefined, options: RunOptions) {
@@ -113,7 +155,12 @@ export async function runCommand(file: string | undefined, options: RunOptions) 
             fail(`JSON candle data is missing required fields: ${missing.join(', ')}`);
         }
 
-        dataSource = jsonData!;
+        // Use --symbol as the ticker when given, otherwise the file name.
+        tickerId = options.symbol
+            ? options.symbol.toUpperCase()
+            : path.basename(dataPath, path.extname(dataPath));
+        timeframe = options.timeframe;
+        dataSource = jsonFileProvider(jsonData!, tickerId);
         log(quiet, `Data source: JSON file (${jsonData!.length} candles)`);
 
     } else if (options.symbol) {
